@@ -736,7 +736,7 @@
     <!-- Title Section -->
     <h1>SHADOW SIEGE</h1>
     <div class="subtitle">INFINITE WAVE SURVIVAL</div>
-    <div class="tagline" id="ai-tagline">Loading AI...</div>
+    <div class="tagline" id="ai-tagline"></div>
 
     <!-- Music Style Selection -->
     <div style="margin: 25px 0 20px 0;">
@@ -903,62 +903,39 @@
   </div>
   <div id="pause-indicator">⏸</div>
   <script>
-    // ==================== GROQ AI ENGINE ====================
-    class GroqAI {
-      constructor() {
-        this.apiKey = ['gsk_r1Mkn', 'F3FNj9fxr', 'N2QQn5WGdy', 'b3FYxx3abV', 'ujbnLs9lsL', 'iiVoy61Q'].join('');
-        this.baseUrl = 'https://api.groq.com/openai/v1/chat/completions';
-        this.model = 'llama-3.3-70b-versatile';
-        this.requestQueue = [];
-        this.lastRequestTime = 0;
-        this.minInterval = 2200;
-        this.cache = {};
-        this.processing = false;
+    // ==================== NARRATOR ====================
+    class Narrator {
+      constructor() { this.last = {}; }
+      // Picks a line, never the same one twice in a row.
+      _say(kind, lines) {
+        var pick;
+        do pick = Math.floor(Math.random() * lines.length); while (lines.length > 1 && pick === this.last[kind]);
+        this.last[kind] = pick;
+        return Promise.resolve(lines[pick]);
       }
-      async query(prompt, cacheKey, maxTokens) {
-        maxTokens = maxTokens || 80;
-        if (cacheKey && this.cache[cacheKey]) return this.cache[cacheKey];
-        var self = this;
-        return new Promise(function (resolve) {
-          self.requestQueue.push({ prompt: prompt, cacheKey: cacheKey, maxTokens: maxTokens, resolve: resolve });
-          if (!self.processing) self.processQueue();
-        });
+      getTagline() {
+        return this._say('tagline', ['Endless darkness. Infinite courage.', 'The dark learns. So must you.', 'Every wave remembers your name.',
+          'You are the last light out here.', 'Hold the line until the line is you.', 'Nobody asked you to win. Try anyway.']);
       }
-      async processQueue() {
-        this.processing = true;
-        while (this.requestQueue.length > 0) {
-          var now = Date.now();
-          var wait = this.minInterval - (now - this.lastRequestTime);
-          if (wait > 0) await new Promise(function (r) { setTimeout(r, wait); });
-          var item = this.requestQueue.shift();
-          try {
-            this.lastRequestTime = Date.now();
-            var resp = await fetch(this.baseUrl, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + this.apiKey },
-              body: JSON.stringify({
-                model: this.model,
-                messages: [{ role: 'system', content: 'You are the narrator of an intense space combat game called Shadow Siege. Be dramatic, witty, and concise. Max 1-2 sentences.' },
-                { role: 'user', content: item.prompt }],
-                max_tokens: item.maxTokens, temperature: 0.9
-              })
-            });
-            var data = await resp.json();
-            var text = (data.choices && data.choices[0] && data.choices[0].message) ? data.choices[0].message.content.trim() : '';
-            if (item.cacheKey) this.cache[item.cacheKey] = text;
-            item.resolve(text);
-          } catch (e) { item.resolve(''); }
-        }
-        this.processing = false;
+      getWaveIntro(wave, newEnemy) {
+        if (newEnemy) return this._say('newEnemy', [
+          'Wave ' + wave + '. Something new is out there: ' + newEnemy.name + '.',
+          newEnemy.name + ' joins the hunt. Watch its ' + newEnemy.ability + '.',
+          'Fresh nightmare on the scope. They call it ' + newEnemy.name + '.']);
+        if (wave % 10 === 0) return this._say('bossWave', ['Wave ' + wave + '. The small ones are running from something.', 'Wave ' + wave + '. The stars just went out.']);
+        return this._say('wave', ['Wave ' + wave + '. They brought friends.', 'Wave ' + wave + '. The dark takes a breath.', 'Wave ' + wave + '. Keep moving.',
+          'Wave ' + wave + '. You hear them before you see them.', 'Wave ' + wave + '. They have studied your last one.', 'Wave ' + wave + '. No one is coming. Good.']);
       }
-      async getTagline() { return this.query('Write a short dramatic tagline for a space wave survival game called Shadow Siege. Max 8 words.', 'tagline', 30); }
-      async getWaveIntro(wave, newEnemy) {
-        var es = newEnemy ? ' A new enemy "' + newEnemy.name + '" appeared with ' + newEnemy.ability + ' powers!' : '';
-        return this.query('Wave ' + wave + ' starting in Shadow Siege.' + es + ' Write a dramatic 1-sentence wave intro.', 'wave_' + wave, 60);
+      getDeathMsg(wave, kills, score) {
+        if (wave <= 2) return this._say('earlyDeath', ['The tutorial is right there, you know.', 'Wave ' + wave + '. We will call that a warm-up.', 'The dark barely had time to introduce itself.']);
+        return this._say('death', [kills + ' of them went first.', 'You fell on wave ' + wave + '. The dark is telling the others about you.',
+          score + ' points, one regret.', 'It took all of them to stop one of you.', 'The light goes out. The scoreboard stays on.']);
       }
-      async getDeathMsg(wave, kills, score) { return this.query('Player died wave ' + wave + ', ' + kills + ' kills, ' + score + ' score. Write a dramatic/funny death message.', null, 60); }
-      async getEnemyName(traits) { return this.query('Name a space enemy: ' + traits + '. Just the name, 1-3 words, no quotes.', 'enemy_' + traits, 20); }
-      async getCommentary(situation) { return this.query('Game: ' + situation + '. Brief dramatic narrator comment, max 12 words.', null, 30); }
+      getEnemyName() { return Promise.resolve(''); } // the generator already builds a name
+      getCommentary(kind) {
+        if (kind.indexOf('Epic boss') === 0) return this._say('boss', ['That one has a health bar for a reason.', 'Big. Angry. Yours.', 'Do not let it finish that thought.']);
+        return this._say('clear', ['Clean. Do it again.', 'Silence. Enjoy all three seconds of it.', 'They will send better ones.', 'Still standing. Annoyingly so.']);
+      }
     }
 
     // ==================== SFX ENGINE ====================
@@ -1244,9 +1221,11 @@
           l.gain.disconnect();
         });
         this.layers = {};
+        // Rebuild in the new style and carry on with the mood that was playing
+        var mood = this.currentMood;
         this.currentMood = null;
-        // Reinitialize with new mode
         this._initLayers();
+        if (mood) this.setMood(mood);
       }
       _layer() {
         var l = { gain: this.ctx.createGain(), oscs: [], intervals: [] };
@@ -2261,7 +2240,7 @@
         this.resize();
         var self = this;
         window.addEventListener('resize', function () { self.resize(); });
-        this.ai = new GroqAI();
+        this.ai = new Narrator();
         this.music = new MusicEngine();
         this.sfx = new SFXEngine();
         this.particles = new ParticleSystem();
